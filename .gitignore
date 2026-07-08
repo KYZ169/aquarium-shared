@@ -1,0 +1,26 @@
+# Python キャッシュ
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# 環境変数（このリポジトリ自体は.envを持たないが、将来の誤コミット防止として）
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# 実サーバー固有の設定（実Discord ID・非公開のゲーム内部ペイアウト設定を含むため非公開管理。
+# config/guild_config.example.json・slot_settings.example.json をコピーして使うこと）
+config/guild_config.json
+slot_settings.json
+
+# ログ
+*.log
+*.log.*
+logs/
+
+# OS/エディタ
+.DS_Store

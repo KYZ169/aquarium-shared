@@ -1,0 +1,59 @@
+{
+  "_comment": "このファイルは手動で管理してください。aquqalogは自動更新しません。チャンネル名/ロール名が変わったときはここも更新し、/server build-config を再実行してください。",
+  "_version": "2026-07-03",
+
+  "channels": {
+    "panel.main":       "メインパネル",
+    "panel.game":       "ゲームパネル",
+    "panel.admin":      "運営パネル",
+    "event.panel":      "イベントパネル",
+    "event.notice":     "イベント通知",
+    "event.log":        "event-log",
+    "event.admin":      "イベント運営",
+    "log.system":       "system-log",
+    "log.game":         "game-log",
+    "log.currency":     "currency-log",
+    "log.vc":           "vc-log",
+    "notice.event":     "イベント通知",
+    "notice.general":   "お知らせ",
+    "report.daily":     "daily-report",
+    "report.weekly":    "weekly-report",
+    "report.monthly":   "monthly-report",
+    "report.record":    "最多記録",
+    "public.omikuji":   "おみくじ",
+    "public.invite":    "招待リンク",
+    "notify.dup":       "重複通知",
+    "vc.sleep":         "💤 寝落ちVC",
+    "forum.eval":       "評価フォーラム",
+
+    "mgmt.system":      "system-log",
+    "mgmt.aq_activity": "aq-activity",
+    "mgmt.aq_game":     "aq-game-log",
+    "mgmt.aq_anon":     "aq-anon-log",
+    "mgmt.user_voice":  "user-voice"
+  },
+
+  "roles": {
+    "admin":            "管理者",
+    "staff":            "運営",
+    "staff.event":      "イベンター",
+    "member.default":   "小魚",
+    "member.shake":     "シャケ",
+    "member.ikura":     "イクラ",
+    "member.tai":       "タイ",
+    "member.maguro":    "マグロ",
+    "member.penguin":   "ペンギン",
+    "member.hina_penguin": "ひなペンギン",
+    "evaluating":       "評価中",
+    "eventer":          "イベンター"
+  },
+
+  "categories": {
+    "main":             "🌊 メイン",
+    "game":             "🎮 ゲーム",
+    "admin":            "⚙️ 運営",
+    "event":            "🎊 イベント",
+    "vc.reward":        "🎤 VC（報酬対象）",
+    "vc.hotel":         "🏨 ホテルVC"
+  }
+}

@@ -1,0 +1,76 @@
+"""Bot起動ボイラープレート共通化モジュール（management_log_aq.pyを土台に切り出し）
+
+各BotのDiscordクライアント初期化・.env読込・management_log_aq配線を
+関数単位で提供する。discord.Client/commands.Botどちらの構成にも対応するため、
+クラス階層は強制しない（既存Botのアーキテクチャが discord.Client 直利用 /
+commands.Bot 継承 / cog構成 など様々なため）。
+
+使用方法:
+    import sys
+    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    from bot_base import ml, load_env, require_token, on_ready_start, on_ready_complete, wrap_close, on_disconnect_notify
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional, Sequence
+
+import discord
+from dotenv import load_dotenv
+
+import management_log_aq as ml
+
+
+def load_env(base_dir: Path, override: bool = True) -> None:
+    """<base_dir>/.env を読み込む。"""
+    load_dotenv(dotenv_path=base_dir / ".env", override=override)
+
+
+def require_token(env_keys: Sequence[str] = ("DISCORD_TOKEN", "BOT_TOKEN")) -> str:
+    """指定した環境変数キーを順に見てBotトークンを取得する。見つからなければ起動を中止する。"""
+    for key in env_keys:
+        token = (os.getenv(key) or "").strip()
+        if token:
+            return token
+    raise SystemExit(f"{' / '.join(env_keys)} のいずれも未設定です。.env に設定してください。")
+
+
+async def on_ready_start(
+    client: discord.Client,
+    bot_name: str,
+    tree: Optional[discord.app_commands.CommandTree] = None,
+) -> None:
+    """on_readyの先頭で1回awaitする。起動通知とエラーハンドラ登録を行う。"""
+    ml.set_client(client)
+    await ml.on_startup(bot_name)
+    if tree is not None:
+        ml.register_tree_error_handler(tree, bot_name)
+
+
+async def on_ready_complete(bot_name: str) -> None:
+    """on_readyの末尾（コマンド同期・View復元などが全て終わった後）で1回awaitする。"""
+    await ml.start_heartbeat(bot_name)
+
+
+def wrap_close(client: discord.Client, bot_name: str) -> None:
+    """discord.Client を直接使うBot向け: client.close() に停止通知を挟む。
+    commands.Bot継承のBotは代わりに close() をoverrideして on_shutdown_notify() を呼ぶこと。
+    """
+    orig_close = client.close
+
+    async def _close():
+        await ml.on_shutdown(bot_name)
+        await orig_close()
+
+    client.close = _close
+
+
+async def on_shutdown_notify(bot_name: str) -> None:
+    """commands.Bot継承のBotのclose()overrideから呼ぶ。"""
+    await ml.on_shutdown(bot_name)
+
+
+async def on_disconnect_notify(bot_name: str) -> None:
+    """on_disconnectイベントから呼ぶ。"""
+    await ml.on_unexpected_disconnect(bot_name)

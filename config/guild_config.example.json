@@ -1,0 +1,113 @@
+{
+  "_comment": "これはテンプレートです。実環境では config/guild_config.json という名前でコピーし、実際のGuild ID・チャンネルID・ロールIDに書き換えて使ってください。guild_config.json自体は実サーバーの固有情報を含むためgit管理対象外(.gitignore)です。",
+  "_generated_at": "2026-01-01T00:00:00+09:00",
+  "_generated_by": "aquqalog /server build-config",
+
+  "guild": {
+    "id": "REPLACE_WITH_YOUR_GUILD_ID",
+    "name": "YourGuildName"
+  },
+
+  "discord": {
+    "channels": {
+      "_comment": "aquqalog /server build-config で自動生成。チャンネル名が変わったら config_aliases.json を更新して再実行。",
+      "panel.main":     "未設定",
+      "panel.game":     "未設定",
+      "panel.admin":    "未設定",
+      "event.panel":    "未設定",
+      "event.notice":   "未設定",
+      "event.log":      "未設定",
+      "event.admin":    "未設定",
+      "log.system":     "未設定",
+      "log.game":       "未設定",
+      "log.currency":   "未設定",
+      "log.vc":         "未設定",
+      "notice.event":   "未設定",
+      "notice.general": "未設定",
+      "report.daily":   "未設定",
+      "report.weekly":  "未設定",
+      "report.monthly": "未設定",
+      "report.record":  "未設定",
+      "public.omikuji": "未設定",
+      "public.invite":  "未設定",
+      "notify.dup":     "未設定",
+      "vc.sleep":       "未設定",
+      "forum.eval":     "未設定"
+    },
+
+    "roles": {
+      "_comment": "aquqalog /server build-config で自動生成。",
+      "admin":              "未設定",
+      "staff":              "未設定",
+      "staff.event":        "未設定",
+      "member.default":     "未設定",
+      "member.shake":       "未設定",
+      "member.tai":         "未設定",
+      "member.maguro":      "未設定",
+      "member.penguin":     "未設定",
+      "member.hina_penguin":"未設定",
+      "evaluating":         "未設定",
+      "eventer":            "未設定"
+    },
+
+    "categories": {
+      "_comment": "aquqalog /server build-config で自動生成。",
+      "main":       "未設定",
+      "game":       "未設定",
+      "admin":      "未設定",
+      "event":      "未設定",
+      "vc.reward":  "未設定",
+      "vc.hotel":   "未設定"
+    },
+
+    "panels": {
+      "main":  { "channel": "panel.main",  "message_id": null },
+      "game":  { "channel": "panel.game",  "message_id": null },
+      "admin": { "channel": "panel.admin", "message_id": null },
+      "event": { "channel": "event.panel", "message_id": null }
+    }
+  },
+
+  "web_internal": {
+    "_comment": "Webサービスの内部設定。Discord上には絶対に出さないこと。",
+    "base_url":       "",
+    "admin_url":      "",
+    "sea_slot_api":   "",
+    "public_enabled": false
+  },
+
+  "permissions": {
+    "panel.admin":     ["admin", "staff"],
+    "currency.give":   ["admin"],
+    "currency.take":   ["admin"],
+    "config.check":    ["admin", "staff"],
+    "config.rebuild":  ["admin"],
+    "log.view":        ["admin", "staff"],
+    "event.panel":     ["admin", "staff.event"],
+    "event.draw":      ["admin"],
+    "event.reward":    ["admin", "staff.event"],
+    "event.audit":     ["admin"],
+    "minutes.summary": ["admin", "staff"],
+    "roster.manage":   ["admin", "staff"],
+    "sub.admin":       ["admin"]
+  },
+
+  "features": {
+    "_comment": "feature flagは手動で管理してください。Web公開前はweb_public系はすべてfalseにしてください。",
+    "web_public":          false,
+    "web_buttons":         false,
+    "slot_web_ui":         false,
+    "billing_public":      false,
+    "slot":                true,
+    "trump":               true,
+    "gacha":               true,
+    "exploration":         true,
+    "hotel_vc":            true,
+    "love_support":        true,
+    "schedule":            true,
+    "event":               true,
+    "voice":               false,
+    "event_bot_enabled":   true,
+    "event_public_panel":  false
+  }
+}

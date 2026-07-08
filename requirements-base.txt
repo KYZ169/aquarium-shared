@@ -1,0 +1,4 @@
+# 全 Discord BOT 共通の基本パッケージ
+# 各 BOT の requirements.txt から -r ../shared/requirements-base.txt で参照
+discord.py>=2.4.0
+python-dotenv>=1.0.1

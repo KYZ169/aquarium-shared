@@ -1,0 +1,10 @@
+{
+  "_comment": "これはテンプレートです。実環境では slot_settings.json という名前でコピーし、実際の運用値に書き換えて使ってください。slot_settings.json自体はゲームの内部ペイアウト設定を含むためgit管理対象外(.gitignore)です。",
+  "mode": "range",
+  "fixed": 100.0,
+  "range": [
+    50.0,
+    100.0
+  ],
+  "show_rtp_note": true
+}

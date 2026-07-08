@@ -1,0 +1,247 @@
+"""
+Aqualium 共通Config読み込みモジュール
+全Python Botはこのモジュールを通じてguild_config.jsonを読み込む
+
+使用方法:
+    import sys
+    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    from common.config_loader import get_guild_id, get_channel_id, is_feature_enabled
+"""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Optional
+
+LOGGER = logging.getLogger(__name__)
+
+_DEFAULT_CONFIG_PATH = Path(__file__).parent.parent / "config" / "guild_config.json"
+
+_config: dict = {}
+_loaded: bool = False
+
+
+def load_config(path: Optional[Path] = None) -> None:
+    global _config, _loaded
+    config_path = path or _DEFAULT_CONFIG_PATH
+    if not config_path.exists():
+        raise FileNotFoundError(
+            f"guild_config.json が見つかりません: {config_path}\n"
+            f"aquqalog で /server build-config を実行してください。"
+        )
+    with open(config_path, encoding="utf-8") as f:
+        _config = json.load(f)
+    _loaded = True
+    LOGGER.info("guild_config.json を読み込みました: %s", config_path)
+
+
+def _ensure_loaded() -> None:
+    if not _loaded:
+        try:
+            load_config()
+        except FileNotFoundError as e:
+            LOGGER.error(str(e))
+            raise
+
+
+def _discord() -> dict:
+    _ensure_loaded()
+    return _config.get("discord", {})
+
+
+# --- Guild ---
+
+def get_guild_id() -> int:
+    _ensure_loaded()
+    raw = _config.get("guild", {}).get("id", "")
+    if not raw or raw == "未設定":
+        raise KeyError("guild.id が guild_config.json に設定されていません。")
+    return int(raw)
+
+
+# --- Channels ---
+
+def get_channel_id(key: str) -> int:
+    channels = _discord().get("channels", {})
+    val = channels.get(key)
+    if not val or val == "未設定":
+        raise KeyError(
+            f"チャンネルキー '{key}' が guild_config.json に設定されていません。\n"
+            f"config_aliases.json に追加後、aquqalog で /server build-config を実行してください。"
+        )
+    return int(val)
+
+
+def get_channel_id_or_none(key: str) -> Optional[int]:
+    try:
+        return get_channel_id(key)
+    except (KeyError, ValueError):
+        return None
+
+
+def get_log_channel_id(key: str) -> int:
+    return get_channel_id(f"log.{key}")
+
+
+def get_report_channel_id(key: str) -> int:
+    return get_channel_id(f"report.{key}")
+
+
+# --- Roles ---
+
+def get_role_id(key: str) -> int:
+    roles = _discord().get("roles", {})
+    val = roles.get(key)
+    if not val or val == "未設定":
+        raise KeyError(
+            f"ロールキー '{key}' が guild_config.json に設定されていません。"
+        )
+    return int(val)
+
+
+def get_role_id_or_none(key: str) -> Optional[int]:
+    try:
+        return get_role_id(key)
+    except (KeyError, ValueError):
+        return None
+
+
+def get_role_ids(key: str) -> list[int]:
+    """カンマ区切り、またはJSON配列で複数ロールIDを保持するキーを読む(get_category_idsと同型)。"""
+    val = _discord().get("roles", {}).get(key, "")
+    if not val or val == "未設定":
+        return []
+    if isinstance(val, list):
+        return [int(v) for v in val if v and v != "未設定"]
+    return [int(v.strip()) for v in str(val).split(",") if v.strip() and v.strip() != "未設定"]
+
+
+# --- Categories ---
+
+def get_category_id(key: str) -> int:
+    categories = _discord().get("categories", {})
+    val = categories.get(key)
+    if not val or val == "未設定":
+        raise KeyError(
+            f"カテゴリキー '{key}' が guild_config.json に設定されていません。"
+        )
+    return int(val)
+
+
+def get_category_ids(key: str) -> list[int]:
+    val = _discord().get("categories", {}).get(key, "")
+    if not val or val == "未設定":
+        return []
+    if isinstance(val, list):
+        return [int(v) for v in val if v and v != "未設定"]
+    return [int(v.strip()) for v in str(val).split(",") if v.strip() and v.strip() != "未設定"]
+
+
+# --- Panels ---
+
+def get_panel_channel_id(panel_key: str) -> int:
+    panels = _discord().get("panels", {})
+    panel = panels.get(panel_key, {})
+    channel_key = panel.get("channel")
+    if not channel_key:
+        raise KeyError(f"パネル '{panel_key}' の channel が guild_config.json に定義されていません。")
+    return get_channel_id(channel_key)
+
+
+def get_panel_message_id(panel_key: str) -> Optional[int]:
+    panels = _discord().get("panels", {})
+    panel = panels.get(panel_key, {})
+    msg_id = panel.get("message_id")
+    return int(msg_id) if msg_id else None
+
+
+def set_panel_message_id(panel_key: str, message_id: int, config_path: Optional[Path] = None) -> None:
+    _ensure_loaded()
+    config_path = config_path or _DEFAULT_CONFIG_PATH
+    panels = _config.setdefault("discord", {}).setdefault("panels", {})
+    if panel_key not in panels:
+        panels[panel_key] = {}
+    panels[panel_key]["message_id"] = str(message_id)
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(_config, f, ensure_ascii=False, indent=2)
+    LOGGER.info("panel '%s' の message_id を %d に更新しました。", panel_key, message_id)
+
+
+# --- Permissions ---
+
+def get_permission_roles(command_key: str) -> list[str]:
+    _ensure_loaded()
+    return _config.get("permissions", {}).get(command_key, [])
+
+
+def can_use_command(member, command_key: str) -> bool:
+    """memberがcommand_keyで指定された権限を持つか確認する。
+
+    権限チェックが設定されていない（空リスト）場合はTrueを返す（制限なし）。
+    """
+    allowed_role_keys = get_permission_roles(command_key)
+    if not allowed_role_keys:
+        return True
+
+    allowed_role_ids: set[int] = set()
+    for role_key in allowed_role_keys:
+        role_id = get_role_id_or_none(role_key)
+        if role_id:
+            allowed_role_ids.add(role_id)
+        else:
+            LOGGER.warning("権限チェック: ロールキー '%s' が未定義です (command: %s)", role_key, command_key)
+
+    member_role_ids = {role.id for role in member.roles}
+    return bool(allowed_role_ids & member_role_ids)
+
+
+# --- Features ---
+
+def is_feature_enabled(feature_key: str) -> bool:
+    _ensure_loaded()
+    return bool(_config.get("features", {}).get(feature_key, False))
+
+
+def should_show_web_buttons() -> bool:
+    return is_feature_enabled("web_buttons")
+
+
+def is_web_public() -> bool:
+    return is_feature_enabled("web_public")
+
+
+def is_event_panel_public() -> bool:
+    return is_feature_enabled("event_public_panel")
+
+
+# --- Web internal (internal only, never expose to Discord) ---
+
+def _get_web_internal(key: str) -> str:
+    _ensure_loaded()
+    return _config.get("web_internal", {}).get(key, "")
+
+
+def get_sea_slot_api_url() -> str:
+    """内部APIのURL。Discord上に絶対に表示しないこと。"""
+    return _get_web_internal("sea_slot_api")
+
+
+# --- Reload ---
+
+def reload_config(path: Optional[Path] = None) -> None:
+    global _loaded
+    _loaded = False
+    load_config(path)
+    LOGGER.info("guild_config.json を再読み込みしました。")
+
+
+# --- 起動時に自動読み込み ---
+try:
+    load_config()
+except FileNotFoundError:
+    LOGGER.warning(
+        "guild_config.json が見つかりません。"
+        "aquqalog で /server build-config を実行してください。"
+        "各機能はconfig読み込みまで動作しない場合があります。"
+    )

@@ -1,0 +1,44 @@
+# aquarium-shared: 静的解析・import確認CI（最小構成案）
+#
+# secretや本番.envは使用しない（このリポジトリ自体はDiscordトークン等を必要としないため）。
+#
+# 補足: このリポジトリは単体では「アプリケーション」ではなく、15個のBotが
+# 絶対パス(/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared)経由でimportする共通モジュール集である。
+# そのため、このワークフローはpy_compile・pyflakes・単体importの確認のみを行う
+# （利用側Botの回帰テストは各Bot自身のリポジトリのCIで行う想定）。
+#
+# 各BotのCIから本リポジトリを利用する場合は、Botのワークフロー側で
+# 本リポジトリをcloneして /home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared に配置するステップを
+# 追加する必要がある（本リポジトリのワークフローではその設定は行わない）。
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pyflakes discord.py aiosqlite python-dotenv
+
+      - name: py_compile
+        run: |
+          find . -name "*.py" -not -path "*/__pycache__/*" -print0 \
+            | xargs -0 python3 -m py_compile
+
+      - name: pyflakes
+        run: |
+          pyflakes $(find . -name "*.py" -not -path "*/__pycache__/*") || true
+
+      - name: import check
+        run: bash scripts/verify.sh
