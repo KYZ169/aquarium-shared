@@ -6,8 +6,9 @@
 **このモジュールは Repository クラスからのみ利用すること。Service/Cogから直接importしない。**
 
 使用方法:
+    import os
     import sys
-    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
     from db_utility import open_sqlite, open_aiosqlite, sqlite_transaction, aiosqlite_transaction
 """
 from __future__ import annotations

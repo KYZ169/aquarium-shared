@@ -6,8 +6,9 @@
     - schedule_management.parse_date_flexible_jst -> parse_date_flexible_jst（名前はそのまま）
 
 使用方法:
+    import os
     import sys
-    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
     from jst_datetime import JST, parse_ymd_jst, parse_jst_date_any, parse_date_flexible_jst
 """
 from __future__ import annotations

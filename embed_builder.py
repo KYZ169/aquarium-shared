@@ -9,8 +9,9 @@ Phase4設計書（docs/phase4_service_layer_design_2026-07-04.md）の
 Builder経由で作る際の標準ヘルパーとして提供する。
 
 使用方法:
+    import os
     import sys
-    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
     from embed_builder import build_embed, error_embed, success_embed, warning_embed, info_embed, admin_embed
 """
 from __future__ import annotations

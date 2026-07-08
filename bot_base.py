@@ -6,8 +6,9 @@
 commands.Bot 継承 / cog構成 など様々なため）。
 
 使用方法:
+    import os
     import sys
-    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
     from bot_base import ml, load_env, require_token, on_ready_start, on_ready_complete, wrap_close, on_disconnect_notify
 """
 from __future__ import annotations

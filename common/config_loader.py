@@ -3,8 +3,9 @@ Aqualium 共通Config読み込みモジュール
 全Python Botはこのモジュールを通じてguild_config.jsonを読み込む
 
 使用方法:
+    import os
     import sys
-    sys.path.insert(0, "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared")
+    sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
     from common.config_loader import get_guild_id, get_channel_id, is_feature_enabled
 """
 from __future__ import annotations
