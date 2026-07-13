@@ -8,14 +8,17 @@ Discordコミュニティ運営システム「Aqualium」において、**複数
 
 ## 目的
 
-複数のBotプロセスで同じロジック(DB接続処理・日付パース・起動処理・通知・Embed整形など)が重複実装されていた状態から、共通モジュールとして1箇所に集約したものです。各Botは自身の`sys.path`にこのリポジトリの絶対パスを挿入し、直接importして利用します。
+複数のBotプロセスで同じロジック(DB接続処理・日付パース・起動処理・通知・Embed整形など)が重複実装されていた状態から、共通モジュールとして1箇所に集約したものです。各Botは自身の`sys.path`にこのリポジトリの場所を挿入し、直接importして利用します。
 
 ```python
+import os
 import sys
-sys.path.insert(0, "/path/to/aquarium-shared")
+sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/path/to/aquarium-shared"))
 from db_utility import open_sqlite
 from jst_datetime import JST, parse_date_flexible_jst
 ```
+
+`AQUALIUM_SHARED_DIR`環境変数でこのリポジトリの配置場所を上書きできるようにしており、未設定時は既定パスにフォールバックします(詳細は下記「絶対パスimportからの移行」を参照)。
 
 このリポジトリ単体はアプリケーションではなく、あくまで**各Botの実行環境の一部として配置されるライブラリ集**です。
 
@@ -55,6 +58,7 @@ Aqualiumを構成する各Bot本体のリポジトリは、あえて非公開(pr
 | `embed_builder.py` | Discord Embedの色・Footer・Timestampを統一するBuilder |
 | `management_log_aq.py` | 起動/停止/エラー通知・ハートビート・日次稼働サマリの共通ロジック |
 | `common/config_loader.py` | ギルド設定(チャンネル名・ロール名等)の読み込み・キー解決 |
+| `aqualium_path.py` | `AQUALIUM_SHARED_DIR`環境変数経由で本リポジトリ自身の配置場所を解決するヘルパー(下記参照) |
 | `config/config_aliases.json` | チャンネル/ロールの日本語エイリアス名の対応表(実IDは含まない) |
 | `requirements-base.txt` | 全Bot共通の基本パッケージ一覧 |
 
@@ -67,6 +71,20 @@ Aqualiumを構成する各Bot本体のリポジトリは、あえて非公開(pr
 - `config/guild_config.example.json`: `guild_config.json`のプレースホルダー版テンプレート
 
 この分離により、実IDを持つファイルを一切コミットせずに、設定のキー構造・命名規則だけをコード/リポジトリ上で共有できます。未設定のキーは`"未設定"`という文字列で明示され、`get_channel_id()`等は未設定キーを検出すると例外を送出するため、設定漏れが実行時に早期発見できる設計です。
+
+## 絶対パスimportからの移行
+
+各Botは起動時に`sys.path.insert()`で本リポジトリの場所を追加してからimportします。従来はこの場所をコード中に絶対パスとしてハードコードしていましたが、`AQUALIUM_SHARED_DIR`環境変数で上書きできる方式に移行を進めています。
+
+```python
+import os
+import sys
+sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "<既定パス>"))
+```
+
+`aqualium_path.py`の`resolve_shared_dir()`は、bootstrap後にもう一度shared/自身の場所を参照したい箇所(データパス組み立て等)向けに同じ解決ロジックを提供します。環境変数が未設定の場合は既定パスにフォールバックするため、既存Bot側の挙動は変更せずに導入できる設計です。Bot側の`sys.path.insert()`呼び出し自体は、importより前に実行する必要があるというPythonの制約上インラインのまま残しています。
+
+現時点ではsleep_move_botを皮切りに移行を開始した段階で、全Bot完了はしていません(下記「今後の改善予定」を参照)。
 
 ## wallet_base.py の役割
 
@@ -130,7 +148,7 @@ Bot側のリポジトリでは、CIから本リポジトリをcloneして所定�
 
 ## 今後の改善予定
 
-- 絶対パスimportから、パッケージ化(`pip install -e`等)への移行
+- 絶対パスimportの`AQUALIUM_SHARED_DIR`環境変数方式への移行(着手済み、sleep_move_botのみ完了・残りのBotへ順次展開)、将来的にはパッケージ化(`pip install -e`等)も検討
 - `common/config_loader.py`の全Botへの結線完了(現状、一部Botでは未結線のキーが残っている)
 - `wallet_base.py`の書き込み系APIの共通化範囲の拡大
 - Bot側リポジトリのCIとの統合テスト(本リポジトリを実際にcloneした状態での結合テスト)
