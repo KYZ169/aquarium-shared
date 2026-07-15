@@ -42,11 +42,11 @@ async def on_ready_start(
     bot_name: str,
     tree: Optional[discord.app_commands.CommandTree] = None,
 ) -> None:
-    """on_readyの先頭で1回awaitする。起動通知とエラーハンドラ登録を行う。"""
+    """on_readyの先頭で1回awaitする。起動通知と各種エラーハンドラ登録（CommandTree /
+    View・Modal / 低レベルon_error）を行う。"""
     ml.set_client(client)
     await ml.on_startup(bot_name)
-    if tree is not None:
-        ml.register_tree_error_handler(tree, bot_name)
+    ml.install_global_error_handlers(client, bot_name, tree)
 
 
 async def on_ready_complete(bot_name: str) -> None:

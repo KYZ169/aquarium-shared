@@ -1,10 +1,14 @@
 """アクアリウム管理鯖への通知モジュール（全BOT共有）"""
 import os
+import sys
 import asyncio
 import traceback
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+import aiohttp
+import discord
 
 from common.config_loader import get_channel_id_or_none
 
@@ -19,27 +23,33 @@ AQ_ANON_CH       = 0
 AQ_USER_VOICE_CH = 0
 
 _client = None
+_bot_name = ""
+_webhook_url = ""
 
-# エラーレートリミット: bot_name -> 最後にエラー送信したmonotonic時刻
-_last_error_time: dict[str, float] = {}
-ERROR_COOLDOWN = 60.0  # 同一BOTのエラーは60秒に1回まで
+# エラーレートリミット: (bot_name, error_type) -> 最後にエラー送信したmonotonic時刻
+_last_error_time: dict[tuple, float] = {}
+ERROR_COOLDOWN = 60.0  # 同一BOT・同一エラー種別は60秒に1回まで
 
-# エラー頻度追跡: bot_name -> [monotonic timestamps]（過去1時間分）
-_error_count_log: dict[str, list] = {}
+# エラー頻度追跡: (bot_name, error_type) -> [monotonic timestamps]（過去1時間分）
+_error_count_log: dict[tuple, list] = {}
 ERROR_ESCALATE_THRESHOLD = 5  # 1時間5件以上でエスカレーション
 
 # 起動済みBOT登録: bot_name -> 起動時刻（JSTテキスト）
 _bot_registry: dict[str, str] = {}
 
+# View/Modalのグローバルon_errorパッチが適用済みか
+_view_modal_patched = False
+
 
 def set_client(c):
-    global _client, SYSTEM_CH_ID, AQ_ACTIVITY_CH, AQ_GAME_CH, AQ_ANON_CH, AQ_USER_VOICE_CH
+    global _client, SYSTEM_CH_ID, AQ_ACTIVITY_CH, AQ_GAME_CH, AQ_ANON_CH, AQ_USER_VOICE_CH, _webhook_url
     _client = c
     SYSTEM_CH_ID     = get_channel_id_or_none("mgmt.system")      or 0
     AQ_ACTIVITY_CH   = get_channel_id_or_none("mgmt.aq_activity") or 0
     AQ_GAME_CH       = get_channel_id_or_none("mgmt.aq_game")     or 0
     AQ_ANON_CH       = get_channel_id_or_none("mgmt.aq_anon")     or 0
     AQ_USER_VOICE_CH = get_channel_id_or_none("mgmt.user_voice")  or 0
+    _webhook_url = os.getenv("AQUALIUM_MGMT_WEBHOOK_URL", "").strip()
 
 
 set_bot = set_client
@@ -49,15 +59,38 @@ def _now_jst() -> str:
     return datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
 
 
-async def _send(channel_id: int, content: str):
+async def _send_via_webhook(content: str) -> bool:
+    """Discord Webhookへ直接POSTする。成功したらTrue。"""
+    if not _webhook_url:
+        return False
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                _webhook_url, json={"content": content[:2000]}, timeout=aiohttp.ClientTimeout(total=10)
+            ) as resp:
+                return resp.status in (200, 204)
+    except Exception:
+        return False
+
+
+async def _send_via_channel(channel_id: int, content: str) -> bool:
     if not _client or not channel_id:
-        return
+        return False
     try:
         ch = _client.get_channel(channel_id) or await _client.fetch_channel(channel_id)
         if ch:
             await ch.send(content[:2000])
+            return True
     except Exception:
         pass
+    return False
+
+
+async def _send(channel_id: int, content: str):
+    """Webhookが設定されていれば優先、失敗/未設定ならBotクライアント経由にフォールバック。"""
+    if await _send_via_webhook(content):
+        return
+    await _send_via_channel(channel_id, content)
 
 
 async def on_startup(bot_name: str):
@@ -75,15 +108,16 @@ async def on_unexpected_disconnect(bot_name: str):
 
 
 async def on_error(bot_name: str, error: Exception, context: str = ""):
+    key = (bot_name, type(error).__name__)
     now = time.monotonic()
-    if now - _last_error_time.get(bot_name, 0) < ERROR_COOLDOWN:
+    if now - _last_error_time.get(key, 0) < ERROR_COOLDOWN:
         return
-    _last_error_time[bot_name] = now
+    _last_error_time[key] = now
 
-    # 頻度追跡（過去1時間分のみ保持）
-    log = _error_count_log.setdefault(bot_name, [])
+    # 頻度追跡（bot_name・エラー種別ごとに過去1時間分のみ保持）
+    log = _error_count_log.setdefault(key, [])
     log.append(now)
-    _error_count_log[bot_name] = [t for t in log if now - t < 3600]
+    _error_count_log[key] = [t for t in log if now - t < 3600]
 
     tb = "".join(traceback.format_exception(type(error), error, error.__traceback__))[-800:]
     msg = (
@@ -92,9 +126,9 @@ async def on_error(bot_name: str, error: Exception, context: str = ""):
         f"```\n{tb}\n```"
     )
 
-    count = len(_error_count_log[bot_name])
+    count = len(_error_count_log[key])
     if count >= ERROR_ESCALATE_THRESHOLD:
-        msg += f"\n🚨 **1時間以内に {count} 件のエラーが発生しています。要確認**"
+        msg += f"\n🚨 **1時間以内に「{type(error).__name__}」が {count} 件発生しています。要確認**"
 
     await _send(SYSTEM_CH_ID, msg)
 
@@ -230,5 +264,84 @@ def register_tree_error_handler(tree, bot_name: str) -> None:
     async def _handler(interaction, error: Exception) -> None:
         await on_error(bot_name, error,
                        str(getattr(interaction, "command", None) or ""))
+
+    tree.on_error = _handler
+
+
+_ERROR_USER_MESSAGE = "⚠️ 内部エラーが発生しました。しばらくしてからもう一度お試しください。"
+
+
+def _patch_view_and_modal_error_handlers(bot_name: str) -> None:
+    """discord.ui.View / discord.ui.Modal のデフォルトon_errorをグローバルに差し替える。
+
+    個別にon_errorをoverrideしているサブクラス（hyoka_botのSafeViewMixin等）には
+    影響しない（MROで自身の実装が優先される）。on_ready内から呼ぶこと
+    （import時の副作用を避けるため、モジュールレベルでは実行しない）。プロセス内で1回のみ適用。
+    """
+    global _view_modal_patched, _bot_name
+    _bot_name = bot_name
+    if _view_modal_patched:
+        return
+    _view_modal_patched = True
+
+    _orig_view_on_error = discord.ui.View.on_error
+    _orig_modal_on_error = discord.ui.Modal.on_error
+
+    async def _view_on_error(self, interaction, error, item):
+        try:
+            await _orig_view_on_error(self, interaction, error, item)
+        except Exception:
+            pass
+        await on_error(_bot_name, error, f"View:{type(self).__name__} Item:{type(item).__name__}")
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(_ERROR_USER_MESSAGE, ephemeral=True)
+        except Exception:
+            pass
+
+    async def _modal_on_error(self, interaction, error):
+        try:
+            await _orig_modal_on_error(self, interaction, error)
+        except Exception:
+            pass
+        await on_error(_bot_name, error, f"Modal:{type(self).__name__}")
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(_ERROR_USER_MESSAGE, ephemeral=True)
+        except Exception:
+            pass
+
+    discord.ui.View.on_error = _view_on_error
+    discord.ui.Modal.on_error = _modal_on_error
+
+
+def install_client_on_error(client, bot_name: str) -> None:
+    """Client低レベルon_error（イベントハンドラ内の未捕捉例外）を共通レポーターに転送する。
+
+    既にBot側でon_errorが定義されている場合は何もしない
+    （@client.event等によるインスタンス属性 / サブクラスでのoverride、いずれも検知する）。
+    """
+    if "on_error" in vars(client):
+        return  # @client.event 等でインスタンス属性として既に設定済み
+    if type(client).on_error is not discord.Client.on_error:
+        return  # サブクラスでoverride済み
+
+    async def _on_error(event_method, *args, **kwargs):
+        exc_info = sys.exc_info()
+        error = exc_info[1] if exc_info[1] is not None else RuntimeError(f"unknown error in {event_method}")
+        await on_error(bot_name, error, f"event:{event_method}")
+
+    client.on_error = _on_error
+
+
+def install_global_error_handlers(client, bot_name: str, tree=None) -> None:
+    """View/Modal/低レベルon_error/CommandTreeエラーをまとめて配線する。
+
+    bot_base.on_ready_start から呼ばれる（公開APIとして直接呼び出しても良い）。
+    """
+    _patch_view_and_modal_error_handlers(bot_name)
+    install_client_on_error(client, bot_name)
+    if tree is not None:
+        register_tree_error_handler(tree, bot_name)
 
     tree.on_error = _handler
