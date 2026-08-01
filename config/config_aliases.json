@@ -26,6 +26,10 @@
     "vc.sleep":         "💤 寝落ちVC",
     "forum.eval":       "評価フォーラム",
 
+    "hyoka_v2.panel_channel":              "成長プロフィールパネル",
+    "hyoka_v2.peer_eval_forum_channel":    "メンバー評価フォーラム",
+    "hyoka_v2.admin_notify_channel":       "hyoka-v2-運営通知",
+
     "mgmt.system":      "system-log",
     "mgmt.aq_activity": "aq-activity",
     "mgmt.aq_game":     "aq-game-log",
