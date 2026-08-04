@@ -66,11 +66,13 @@ Aqualiumを構成する各Bot本体のリポジトリは、あえて非公開(pr
 
 各Botはチャンネルやロールを直接IDでハードコードするのではなく、`common/config_loader.py`経由で論理キー(例: `"log.system"`, `"panel.admin"`)から実IDを引く設計にしています。
 
-- `config/guild_config.json`(**git管理対象外**): 実際のGuild ID・チャンネルID・ロールIDを保持する、環境ごとの実体ファイル
+- `config/guild_config.json`(**git管理対象外**): 実際のGuild ID・チャンネルID・ロールIDを保持する、環境ごとの実体ファイル。**直接編集はせず**、サーバー管理用Bot(`/server 設定生成`コマンド)がサーバーを走査して自動生成する運用にしています(`features`・`web_internal`セクションのみ手動管理)
 - `config/config_aliases.json`(git管理対象): チャンネル/ロールの「日本語表示名」と論理キーの対応表。実IDを含まないため公開可能
 - `config/guild_config.example.json`: `guild_config.json`のプレースホルダー版テンプレート
 
 この分離により、実IDを持つファイルを一切コミットせずに、設定のキー構造・命名規則だけをコード/リポジトリ上で共有できます。未設定のキーは`"未設定"`という文字列で明示され、`get_channel_id()`等は未設定キーを検出すると例外を送出するため、設定漏れが実行時に早期発見できる設計です。
+
+新しい設定項目が必要になったら、コードにIDを直書きするのではなく (1) `config_aliases.json`に論理キーを追加 (2) サーバー管理用Botで設定生成コマンドを実行してIDを解決 (3) `config_loader.py`の`get_*`関数経由で参照、という順で追加します。別サーバーへ展開する際も、`config_aliases.json`はそのまま使い回し、設定生成コマンドをその環境で実行して`guild_config.json`だけを作り直せば移植できます。
 
 ## 絶対パスimportからの移行
 
