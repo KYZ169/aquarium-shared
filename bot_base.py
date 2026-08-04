@@ -75,3 +75,8 @@ async def on_shutdown_notify(bot_name: str) -> None:
 async def on_disconnect_notify(bot_name: str) -> None:
     """on_disconnectイベントから呼ぶ。"""
     await ml.on_unexpected_disconnect(bot_name)
+
+
+async def on_resumed_notify(bot_name: str) -> None:
+    """on_resumedイベントから呼ぶ。切断からの自動復旧を検知し、保留中の切断通知を取り消す。"""
+    await ml.on_resumed(bot_name)

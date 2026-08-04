@@ -24,11 +24,20 @@ AQ_USER_VOICE_CH = 0
 
 _client = None
 _bot_name = ""
-_webhook_url = ""
+_webhook_urls: dict[int, str] = {}
+_default_webhook_url = ""
 
 # エラーレートリミット: (bot_name, error_type) -> 最後にエラー送信したmonotonic時刻
 _last_error_time: dict[tuple, float] = {}
 ERROR_COOLDOWN = 60.0  # 同一BOT・同一エラー種別は60秒に1回まで
+
+# 切断→即RESUME検知用: bot_name -> 直近の切断トークン（sentinelオブジェクト）
+_disconnect_token: dict[str, object] = {}
+DISCONNECT_GRACE_SECONDS = 30.0  # この秒数以内にon_resumedが来れば実害なしとして通知しない
+
+# 切断通知レートリミット: bot_name -> 最後に通知送信したmonotonic時刻
+_last_disconnect_time: dict[str, float] = {}
+DISCONNECT_COOLDOWN = 300.0  # grace期間をすり抜けた本物の切断でも、同一BOTは5分に1回まで
 
 # エラー頻度追跡: (bot_name, error_type) -> [monotonic timestamps]（過去1時間分）
 _error_count_log: dict[tuple, list] = {}
@@ -42,14 +51,29 @@ _view_modal_patched = False
 
 
 def set_client(c):
-    global _client, SYSTEM_CH_ID, AQ_ACTIVITY_CH, AQ_GAME_CH, AQ_ANON_CH, AQ_USER_VOICE_CH, _webhook_url
+    global _client, SYSTEM_CH_ID, AQ_ACTIVITY_CH, AQ_GAME_CH, AQ_ANON_CH, AQ_USER_VOICE_CH
+    global _webhook_urls, _default_webhook_url
     _client = c
     SYSTEM_CH_ID     = get_channel_id_or_none("mgmt.system")      or 0
     AQ_ACTIVITY_CH   = get_channel_id_or_none("mgmt.aq_activity") or 0
     AQ_GAME_CH       = get_channel_id_or_none("mgmt.aq_game")     or 0
     AQ_ANON_CH       = get_channel_id_or_none("mgmt.aq_anon")     or 0
     AQ_USER_VOICE_CH = get_channel_id_or_none("mgmt.user_voice")  or 0
-    _webhook_url = os.getenv("AQUALIUM_MGMT_WEBHOOK_URL", "").strip()
+
+    # チャンネルごとに別Webhookを使う（Botが管理鯖に参加していなくても投稿できるように）。
+    # 個別未設定のチャンネルはAQUALIUM_MGMT_WEBHOOK_URL（共通フォールバック）を使う。
+    _default_webhook_url = os.getenv("AQUALIUM_MGMT_WEBHOOK_URL", "").strip()
+    _webhook_urls = {}
+    for channel_id, env_key in (
+        (SYSTEM_CH_ID, "AQUALIUM_MGMT_WEBHOOK_URL_SYSTEM"),
+        (AQ_ACTIVITY_CH, "AQUALIUM_MGMT_WEBHOOK_URL_ACTIVITY"),
+        (AQ_GAME_CH, "AQUALIUM_MGMT_WEBHOOK_URL_GAME"),
+        (AQ_ANON_CH, "AQUALIUM_MGMT_WEBHOOK_URL_ANON"),
+        (AQ_USER_VOICE_CH, "AQUALIUM_MGMT_WEBHOOK_URL_USER_VOICE"),
+    ):
+        url = os.getenv(env_key, "").strip()
+        if channel_id and url:
+            _webhook_urls[channel_id] = url
 
 
 set_bot = set_client
@@ -59,14 +83,15 @@ def _now_jst() -> str:
     return datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
 
 
-async def _send_via_webhook(content: str) -> bool:
+async def _send_via_webhook(channel_id: int, content: str) -> bool:
     """Discord Webhookへ直接POSTする。成功したらTrue。"""
-    if not _webhook_url:
+    url = _webhook_urls.get(channel_id) or _default_webhook_url
+    if not url:
         return False
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                _webhook_url, json={"content": content[:2000]}, timeout=aiohttp.ClientTimeout(total=10)
+                url, json={"content": content[:2000]}, timeout=aiohttp.ClientTimeout(total=10)
             ) as resp:
                 return resp.status in (200, 204)
     except Exception:
@@ -88,7 +113,7 @@ async def _send_via_channel(channel_id: int, content: str) -> bool:
 
 async def _send(channel_id: int, content: str):
     """Webhookが設定されていれば優先、失敗/未設定ならBotクライアント経由にフォールバック。"""
-    if await _send_via_webhook(content):
+    if await _send_via_webhook(channel_id, content):
         return
     await _send_via_channel(channel_id, content)
 
@@ -103,8 +128,37 @@ async def on_shutdown(bot_name: str):
     await _send(SYSTEM_CH_ID, f"⏹ **{bot_name}** 停止しました `{_now_jst()}`")
 
 
+_suppressed_disconnect_count: dict[str, int] = {}
+
+
 async def on_unexpected_disconnect(bot_name: str):
-    await _send(SYSTEM_CH_ID, f"⚠️ **{bot_name}** 予期しない切断が発生しました `{_now_jst()}`")
+    """discord.pyのon_disconnectは瞬断→即RESUMEでも毎回発火する。
+    DISCONNECT_GRACE_SECONDS以内にon_resumedが来れば実害なしとして通知しない。
+    それでも復旧しなかった場合のみ、DISCONNECT_COOLDOWNでレート制限して通知する。"""
+    token = object()
+    _disconnect_token[bot_name] = token
+    await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
+    if _disconnect_token.get(bot_name) is not token:
+        return  # on_resumedで解消済み、または後続の切断に上書きされた
+
+    now = time.monotonic()
+    last = _last_disconnect_time.get(bot_name, 0)
+    if now - last < DISCONNECT_COOLDOWN:
+        _suppressed_disconnect_count[bot_name] = _suppressed_disconnect_count.get(bot_name, 0) + 1
+        return
+    _last_disconnect_time[bot_name] = now
+    suppressed = _suppressed_disconnect_count.pop(bot_name, 0)
+    note = f"（直近{int(DISCONNECT_COOLDOWN // 60)}分間に他{suppressed}回抑制）" if suppressed else ""
+    await _send(
+        SYSTEM_CH_ID,
+        f"⚠️ **{bot_name}** 切断から{int(DISCONNECT_GRACE_SECONDS)}秒以上復旧していません `{_now_jst()}`{note}",
+    )
+
+
+async def on_resumed(bot_name: str):
+    """discord.pyのon_resumedから呼ぶ。切断が実害なく自動復旧したことを示すため、
+    保留中の切断通知（あれば）をキャンセルする。"""
+    _disconnect_token.pop(bot_name, None)
 
 
 async def on_error(bot_name: str, error: Exception, context: str = ""):
@@ -343,5 +397,3 @@ def install_global_error_handlers(client, bot_name: str, tree=None) -> None:
     install_client_on_error(client, bot_name)
     if tree is not None:
         register_tree_error_handler(tree, bot_name)
-
-    tree.on_error = _handler

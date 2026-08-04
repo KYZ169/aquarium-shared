@@ -49,7 +49,8 @@ def _reset_state(monkeypatch):
     """各テストの前にモジュール状態をリセットする。"""
     ml._last_error_time.clear()
     ml._error_count_log.clear()
-    monkeypatch.setattr(ml, "_webhook_url", "", raising=False)
+    monkeypatch.setattr(ml, "_default_webhook_url", "", raising=False)
+    monkeypatch.setattr(ml, "_webhook_urls", {}, raising=False)
     monkeypatch.setattr(ml, "_client", None, raising=False)
     monkeypatch.setattr(ml, "SYSTEM_CH_ID", 123, raising=False)
     yield
@@ -92,7 +93,7 @@ def test_rate_limit_still_blocks_same_error_type(monkeypatch):
 def test_webhook_success_skips_channel_send(monkeypatch):
     calls = {"webhook": 0, "channel": 0}
 
-    monkeypatch.setattr(ml, "_webhook_url", "https://example.invalid/webhook")
+    monkeypatch.setattr(ml, "_default_webhook_url", "https://example.invalid/webhook")
     monkeypatch.setattr(ml, "aiohttp", type("_M", (), {
         "ClientSession": staticmethod(lambda: _FakeSession(status=204)),
         "ClientTimeout": staticmethod(lambda **kw: None),
@@ -111,7 +112,7 @@ def test_webhook_success_skips_channel_send(monkeypatch):
 def test_webhook_failure_falls_back_to_channel_send(monkeypatch):
     calls = {"channel": 0}
 
-    monkeypatch.setattr(ml, "_webhook_url", "https://example.invalid/webhook")
+    monkeypatch.setattr(ml, "_default_webhook_url", "https://example.invalid/webhook")
     monkeypatch.setattr(ml, "aiohttp", type("_M", (), {
         "ClientSession": staticmethod(lambda: _FakeSession(raise_exc=RuntimeError("boom"))),
         "ClientTimeout": staticmethod(lambda **kw: None),
@@ -129,7 +130,7 @@ def test_webhook_failure_falls_back_to_channel_send(monkeypatch):
 
 def test_webhook_not_configured_uses_channel_send(monkeypatch):
     calls = {"channel": 0}
-    monkeypatch.setattr(ml, "_webhook_url", "")
+    monkeypatch.setattr(ml, "_default_webhook_url", "")
 
     async def _fake_channel(channel_id, content):
         calls["channel"] += 1
