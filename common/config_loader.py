@@ -259,6 +259,34 @@ def get_roster_rank_index(rank_name: str) -> int | None:
     return names.index(rank_name) if rank_name in names else None
 
 
+# --- Gender categories (性別ロール、可変長) ---
+
+def get_gender_categories() -> list[dict]:
+    """性別カテゴリの定義を返す。設定が無ければ空リスト。
+    各要素: {"key": str, "label": str, "role_key": str}
+    2カテゴリ(男性/女性)決め打ちだった複数Bot(discord-anon-bot/event_support/
+    invite-keeper-bot等)がここを共通の正として参照する(2026-08-07 中央集約)。
+    role_key は discord.roles のキー(get_role_id経由で解決する想定)。
+    """
+    _ensure_loaded()
+    return list(_config.get("gender_categories", {}).get("categories", []))
+
+
+def get_gender_category_role_ids() -> dict[str, int]:
+    """{key: role_id} の辞書を返す(role_key未設定/未解決のキーは除外)。"""
+    result: dict[str, int] = {}
+    for entry in get_gender_categories():
+        role_id = get_role_id_or_none(entry.get("role_key") or "")
+        if role_id:
+            result[entry["key"]] = role_id
+    return result
+
+
+def get_gender_category_labels() -> dict[str, str]:
+    """{key: label} の辞書を返す。"""
+    return {entry["key"]: entry.get("label", entry["key"]) for entry in get_gender_categories()}
+
+
 # --- Features ---
 
 def is_feature_enabled(feature_key: str) -> bool:
