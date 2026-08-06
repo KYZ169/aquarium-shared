@@ -216,14 +216,47 @@ def get_roster_rank_command_mode() -> str:
 
 def get_roster_rank_ladder() -> list[dict]:
     """昇格/降格ランクラダーの定義を返す(先頭が最上位)。設定が無ければ空リスト。
+    roster_rank.py以外にも、同じランク段階を参照する複数Bot(hyoka_bot/vc_monitor_bot/
+    discord-anon-bot/Shell等)がこの一箇所を共通の正とする(2026-08-07 中央集約)。
 
     各要素: {"name": str, "role_key": str, "promotion_reward_shell": int,
-             "condition_note": str, "reverse_role_rules": bool}
+             "condition_note": str, "reverse_role_rules": bool,
+             "cooldown_hours": float, "is_terminal": bool}
     role_key は discord.roles のキー(get_role_id経由で解決する想定)。
     condition_note は昇格/降格の目安を管理者向けに表示するだけの説明文で、Botは判定しない。
+    cooldown_hours はこのランクでの評価/申請の再申請クールタイム(時間、0=なし)。
+    is_terminal はこれ以上昇格しない終端ランクか(投票資格等の判定に使用)。
+    段階数はサーバーのコンセプトに応じて可変(4段階固定ではない)。
     """
     _ensure_loaded()
     return list(_config.get("roster_ranks", {}).get("ladder", []))
+
+
+def get_roster_rank_names() -> list[str]:
+    """ランクラダーの名前だけを先頭(最上位)順に返す。"""
+    return [entry["name"] for entry in get_roster_rank_ladder()]
+
+
+def get_roster_rank_cooldown_hours(rank_name: str) -> float:
+    """指定ランクの再申請クールタイム(時間)。ランクが見つからなければ0。"""
+    for entry in get_roster_rank_ladder():
+        if entry.get("name") == rank_name:
+            return float(entry.get("cooldown_hours", 0) or 0)
+    return 0.0
+
+
+def get_roster_rank_terminal_names() -> set[str]:
+    """終端ランク(これ以上昇格しない)の名前集合。"""
+    return {entry["name"] for entry in get_roster_rank_ladder() if entry.get("is_terminal")}
+
+
+def get_roster_rank_index(rank_name: str) -> int | None:
+    """ランクラダー中でのindex(0=最上位)。見つからなければNone。
+    「上位ランクほど小さいindex」という順序を使って、投票権のような
+    階層依存ロジックを名前直書きなしに表現できる。
+    """
+    names = get_roster_rank_names()
+    return names.index(rank_name) if rank_name in names else None
 
 
 # --- Features ---
