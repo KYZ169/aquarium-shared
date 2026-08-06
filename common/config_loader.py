@@ -2,6 +2,9 @@
 Aqualium 共通Config読み込みモジュール
 全Python Botはこのモジュールを通じてguild_config.jsonを読み込む
 
+環境変数 GUILD_CONFIG_PATH を設定すると読み込み先を切り替えられる
+(複数テナントで同じコードを共有する際、テナントごとに別のguild_config.jsonを指す用途)。
+
 使用方法:
     import os
     import sys
@@ -12,12 +15,18 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
 LOGGER = logging.getLogger(__name__)
 
-_DEFAULT_CONFIG_PATH = Path(__file__).parent.parent / "config" / "guild_config.json"
+# GUILD_CONFIG_PATH を設定すると、複数テナント(顧客鯖)を同じコードから起動する際に
+# テナントごとの guild_config.json を切り替えられる。未設定時は従来通りの単一ファイル。
+_DEFAULT_CONFIG_PATH = Path(
+    os.environ.get("GUILD_CONFIG_PATH")
+    or (Path(__file__).parent.parent / "config" / "guild_config.json")
+)
 
 _config: dict = {}
 _loaded: bool = False
@@ -195,6 +204,26 @@ def can_use_command(member, command_key: str) -> bool:
 
     member_role_ids = {role.id for role in member.roles}
     return bool(allowed_role_ids & member_role_ids)
+
+
+# --- Roster ranks (昇格/降格ランクラダー) ---
+
+def get_roster_rank_command_mode() -> str:
+    """"separate"(ランクごとに個別コマンド、既定) または "unified"(1コマンド+選択式)。"""
+    _ensure_loaded()
+    return _config.get("roster_ranks", {}).get("command_mode", "separate")
+
+
+def get_roster_rank_ladder() -> list[dict]:
+    """昇格/降格ランクラダーの定義を返す(先頭が最上位)。設定が無ければ空リスト。
+
+    各要素: {"name": str, "role_key": str, "promotion_reward_shell": int,
+             "condition_note": str, "reverse_role_rules": bool}
+    role_key は discord.roles のキー(get_role_id経由で解決する想定)。
+    condition_note は昇格/降格の目安を管理者向けに表示するだけの説明文で、Botは判定しない。
+    """
+    _ensure_loaded()
+    return list(_config.get("roster_ranks", {}).get("ladder", []))
 
 
 # --- Features ---

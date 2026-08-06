@@ -15,6 +15,8 @@
     "log.vc": "vc-log",
     "notice.event": "イベント通知",
     "notice.general": "お知らせ",
+    "notice.welcome": "入退室",
+    "notice.leave": "入退室",
     "report.daily": "daily-report",
     "report.weekly": "weekly-report",
     "report.monthly": "monthly-report",

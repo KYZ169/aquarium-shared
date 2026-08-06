@@ -9,7 +9,7 @@ commands.Bot 継承 / cog構成 など様々なため）。
     import os
     import sys
     sys.path.insert(0, os.environ.get("AQUALIUM_SHARED_DIR", "/home/user1/𝓐𝒒𝒖𝒂𝒓𝒊𝒖𝒎/shared"))
-    from bot_base import ml, load_env, require_token, on_ready_start, on_ready_complete, wrap_close, on_disconnect_notify
+    from bot_base import ml, load_env, require_token, on_ready_start, on_ready_complete, wrap_close, on_disconnect_notify, reject_wrong_guild
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import discord
 from dotenv import load_dotenv
 
 import management_log_aq as ml
+from common.config_loader import get_guild_id
 
 
 def load_env(base_dir: Path, override: bool = True) -> None:
@@ -70,6 +71,24 @@ def wrap_close(client: discord.Client, bot_name: str) -> None:
 async def on_shutdown_notify(bot_name: str) -> None:
     """commands.Bot継承のBotのclose()overrideから呼ぶ。"""
     await ml.on_shutdown(bot_name)
+
+
+async def reject_wrong_guild(interaction: discord.Interaction) -> bool:
+    """guild_config.json で設定されたギルド以外からの操作を拒否する共通ガード。
+
+    各Botのコマンド/ボタン/モーダルのハンドラ冒頭で
+    `if not await reject_wrong_guild(interaction): return`
+    のように使う。True=許可（処理続行）、False=拒否済み（呼び出し側は即returnする）。
+    """
+    allowed_guild_id = get_guild_id()
+    if interaction.guild and interaction.guild.id == allowed_guild_id:
+        return True
+    message = f"このBOTは指定サーバー専用です。対象サーバーID: `{allowed_guild_id}`"
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
+    return False
 
 
 async def on_disconnect_notify(bot_name: str) -> None:
